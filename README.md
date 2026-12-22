@@ -1,6 +1,6 @@
 # Frens
 
-A static site for making "friends trend" slides with 1 to 5 friends. Slides are 1080 wide and grow with the group, from 1350 to 1920 high (TikTok's full screen). There is no build step and no server code: host the folder as it is.
+A static site for making "friends trend" slides with 1 to 5 friends. Slides are 1080 wide and grow by 384 per friend, up to 1080×1920 (TikTok's full screen). There is no build step and no server code: host the folder as it is.
 
 - `js/slide.js` draws a slide on a canvas. The preview and the exported PNGs both use it.
 - `js/store.js` keeps work in the visitor's IndexedDB.

@@ -1,8 +1,11 @@
 // Draws a slide. The preview and the exported PNG both come from drawSlide(),
 // so what people see is exactly what they save.
 export const W = 1080;
-/** Slides grow with the group, up to TikTok's full screen (1080 x 1920) and never past it. */
-export const slideHeight = n => [1350, 1500, 1710, 1920, 1920][n - 1];
+/**
+ * Every box is the same size, 540 x 384, so a slide grows by one row per friend and 5 friends exactly fill
+ * TikTok's screen (1080 x 1920). One friend's photo and answer are stacked at full width, in the same shape.
+ */
+export const slideHeight = n => n === 1 ? 2 * 768 : n * 384;
 export const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 const LINE = 1.08; // line height
