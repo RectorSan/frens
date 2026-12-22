@@ -1,4 +1,4 @@
-import { W, H, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank } from './slide.js';
+import { W, H, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank, captionStyle } from './slide.js';
 import { GROUPS } from './questions.js';
 import * as store from './store.js';
 import { searchPictures, getPicture, loaded } from './search.js';
@@ -31,6 +31,7 @@ const newQuestion = (title, vote = false) => ({ id: uid(), title, vote, answers:
 const freshState = () => ({
   count: 3,
   names: false,
+  captions: 'outlined',
   friends: Array.from({ length: MAX_FRIENDS }, () => ({ name: '', img: null, crop: null })),
   questions: [], // people choose their own
 });
@@ -305,7 +306,20 @@ function slidesPanel() {
     current < state.questions.length - 1
       ? h('button', { type: 'button', className: 'main', onclick: () => go(current + 1) }, 'Next question')
       : h('button', { type: 'button', className: 'main', onclick: () => show('save') }, 'Next: save slides'),
+    captionPicker(),
   ];
+}
+
+function captionPicker() {
+  const styles = [['outlined', 'Outlined'], ['boxed', 'Boxed'], ['hidden', 'Hidden']];
+  const buttons = styles.map(([style, label]) => h('button', { type: 'button', 'aria-pressed': String(captionStyle(state) === style), onclick: () => {
+    state.captions = style;
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(styles[i][0] === style)));
+    changed();
+  } }, label));
+  return h('div', { className: 'captions' },
+    h('p', { id: 'captions-label' }, 'Captions on every slide'),
+    h('div', { className: 'kinds', role: 'group', 'aria-labelledby': 'captions-label' }, buttons));
 }
 
 /** One row per friend, each a set of faces to pick from. Tapping the picked face again clears it. */
@@ -328,6 +342,7 @@ function votes(q) {
 /* ---------- choosing questions ---------- */
 
 const sameTitle = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+let bankOpen = false;
 let bankAdded = null; // the first question added while the list is open, to show afterwards
 
 function bankStatus(message) {
@@ -368,6 +383,7 @@ function toggleQuestion(title, vote, button) {
 
 function openBank() {
   bankAdded = null;
+  bankOpen = true;
   const own = h('input', { id: 'own', type: 'text', maxLength: 60, autocomplete: 'off', enterKeyHint: 'done', placeholder: 'Type a question' });
   const vote = h('input', { type: 'checkbox' });
   const inSet = title => state.questions.some(q => sameTitle(q.title, title));
@@ -393,12 +409,18 @@ function openBank() {
       h('div', {}, g.questions.map(title => h('button', { type: 'button', 'aria-pressed': String(inSet(title)), onclick: e => toggleQuestion(title, !!g.vote, e.currentTarget) }, title))))),
     h('div', { className: 'ends' },
       h('p', { id: 'bank-status', role: 'status' }),
-      h('button', { type: 'button', className: 'main', onclick: () => $('bank').close() }, 'Done')));
+      h('button', { type: 'button', className: 'main', onclick: () => { $('bank').close(); leaveBank(); } }, 'Done')));
   bankStatus();
   $('bank').showModal();
   $('bank').scrollTop = 0;
 }
-$('bank').addEventListener('close', () => go(state.questions.includes(bankAdded) ? state.questions.indexOf(bankAdded) : current));
+/** Called by Done straight away, and by the close event (which can lag) for the Escape key and back gesture. */
+function leaveBank() {
+  if (!bankOpen) return;
+  bankOpen = false;
+  go(state.questions.includes(bankAdded) ? state.questions.indexOf(bankAdded) : current);
+}
+$('bank').addEventListener('close', () => { if (!$('bank').open) leaveBank(); });
 
 function moveQuestion(by) {
   const [q] = state.questions.splice(current, 1);
@@ -605,7 +627,7 @@ function paintCrop() {
   // The name or caption is shown too, so nobody frames a face underneath it.
   if (friend) {
     drawFriend(g, state, draft.i, box, draft.source, draft.crop);
-  } else drawPictureAnswer(g, draft.source, box, draft);
+  } else drawPictureAnswer(g, draft.source, box, draft, captionStyle(state));
   const v = viewOf(draft);
   $('zoom').value = Math.log(v.widest / v.r.w) / Math.log(MAX_ZOOM);
   $('zoom').disabled = !!draft.whole;

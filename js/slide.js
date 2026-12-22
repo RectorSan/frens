@@ -3,7 +3,7 @@
 export const W = 1080, H = 1920;
 export const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-const SIDE = 30, PAD = 144, GAP = 18, INSET = 12;
+const SIDE = 30, PAD = 30, GAP = 18, INSET = 12;
 const TILE = '#16161d', PALE = '#d8dce6', MUTED = '#8a8a9a';
 
 export const nameOf = (state, i) => state.friends[i].name.trim() || `Friend ${i + 1}`;
@@ -73,22 +73,35 @@ function wrap(ctx, text, max, breakWords) {
 const LINE = 1.08;
 const setFont = (ctx, size, weight) => { ctx.font = `${weight} ${size}px ${FONT}`; };
 
+/** Narrows the wrap until the lines are about even, without adding a line. */
+function balance(ctx, text, w, lines, breakWords) {
+  if (lines.length < 2) return lines;
+  let lo = w / lines.length * 0.8, hi = w, best = lines;
+  while (hi - lo > 4) {
+    const mid = (lo + hi) / 2, tried = wrap(ctx, text, mid, breakWords);
+    if (tried && tried.length <= lines.length) { best = tried; hi = mid; } else lo = mid;
+  }
+  return best;
+}
+
 /** Largest size at which the text fits. Words are split only if no size fits them whole. */
-function fit(ctx, text, { w, h, max, min, lines: maxLines, weight = 700 }) {
+function fit(ctx, text, { w, h, max, min, lines: maxLines, weight = 700, leading = LINE, even = false }) {
   for (const breakWords of [false, true]) {
     for (let size = breakWords ? Math.min(max, min * 1.5) : max; size >= min; size -= 2) {
       setFont(ctx, size, weight);
       const lines = wrap(ctx, text, w, breakWords);
-      if (lines && lines.length <= maxLines && lines.length * size * LINE <= h) return { size, lines, weight };
+      if (lines && lines.length <= maxLines && lines.length * size * leading <= h) {
+        return { size, lines: even ? balance(ctx, text, w, lines, breakWords) : lines, weight, leading };
+      }
     }
   }
   setFont(ctx, min, weight);
-  const keep = Math.max(1, Math.min(maxLines, Math.floor(h / (min * LINE))));
+  const keep = Math.max(1, Math.min(maxLines, Math.floor(h / (min * leading))));
   const lines = wrap(ctx, text, w, true).slice(0, keep);
-  let last = graphemes(lines[keep - 1]);
+  let last = graphemes(lines[lines.length - 1]);
   while (last.length > 1 && ctx.measureText(last.join('') + '…').width > w) last.pop();
-  lines[keep - 1] = last.join('').trimEnd() + '…';
-  return { size: min, lines, weight };
+  lines[lines.length - 1] = last.join('').trimEnd() + '…';
+  return { size: min, lines, weight, leading };
 }
 
 function putLines(ctx, { size, lines, weight }, cx, cy, color) {
@@ -120,44 +133,91 @@ function fill(ctx, box, color) {
   ctx.fillRect(box.x, box.y, box.w, box.h);
 }
 
-const fitBar = (ctx, text, box) => fit(ctx, text, { w: box.w - 54, h: 100, max: 39, min: 30, lines: 2 });
-const barHeight = t => t.lines.length * t.size * LINE + 20;
-
-/** The dark strip along the bottom of a box, for captions and names. `lift` raises it clear of a long title. */
-function drawBar(ctx, text, box, lift = 0) {
-  if (!text.trim()) return;
-  const t = fitBar(ctx, text, box), h = barHeight(t), y = box.y + box.h - INSET - lift - h;
-  ctx.fillStyle = 'rgba(0,0,0,.65)';
-  ctx.beginPath();
-  ctx.roundRect(box.x + INSET, y, box.w - INSET * 2, h, INSET);
-  ctx.fill();
-  putLines(ctx, t, box.x + box.w / 2, y + h / 2, '#fff');
+/** White with a black outline and soft shadow, so it reads over any picture. */
+function putOutlined(ctx, t, cx, cy, { outline, blur, drop }) {
+  setFont(ctx, t.size, t.weight);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const step = t.size * t.leading, top = cy - (t.lines.length * step) / 2;
+  const each = paint => t.lines.forEach((l, i) => paint(l, cx, top + step * (i + 0.5) + t.size * 0.34));
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = outline;
+  ctx.strokeStyle = '#000';
+  ctx.shadowColor = 'rgba(0,0,0,.9)';
+  ctx.shadowBlur = blur;
+  ctx.shadowOffsetY = drop;
+  each((...a) => ctx.strokeText(...a));
+  ctx.restore();
+  ctx.fillStyle = '#fff';
+  each((...a) => ctx.fillText(...a));
 }
+
+const TITLE = { outline: 15, blur: 30, drop: 10 }, ANSWER = { outline: 12, blur: 24, drop: 9 };
+
+/**
+ * How answers are written, chosen once for the whole set:
+ * outlined (like the title), boxed (on a dark strip), or hidden wherever there is a picture.
+ * Sets saved before this could be chosen were boxed, and stay that way.
+ */
+export const CAPTIONS = ['outlined', 'boxed', 'hidden'];
+export const captionStyle = state => CAPTIONS.includes(state.captions) ? state.captions : 'boxed';
+
+/**
+ * Text along the bottom of a picture. `under` is how much of the box's bottom the title covers.
+ * Returns the caption's height from the bottom of the box, and a function that draws it.
+ */
+function caption(ctx, text, box, style, under) {
+  if (!text.trim()) return { height: 0, draw() {} };
+  const cx = box.x + box.w / 2, bottom = box.y + box.h;
+  if (style === 'boxed') {
+    const t = fit(ctx, text, { w: box.w - 54, h: 130, max: 39, min: 30, lines: 3 });
+    const h = t.lines.length * t.size * LINE + 20, up = Math.max(INSET, under + 8);
+    return { height: up + h, draw() {
+      ctx.fillStyle = 'rgba(0,0,0,.65)';
+      ctx.beginPath();
+      ctx.roundRect(box.x + INSET, bottom - up - h, box.w - INSET * 2, h, INSET);
+      ctx.fill();
+      putLines(ctx, t, cx, bottom - up - h / 2, '#fff');
+    } };
+  }
+  const up = Math.max(42, under + 14);
+  const t = fit(ctx, text, { w: box.w - 24, h: box.h * 0.62 - up, max: 51, min: 32, lines: 4, weight: 800, leading: 1.15, even: true });
+  const h = t.lines.length * t.size * t.leading;
+  return { height: up + h, draw: () => putOutlined(ctx, t, cx, bottom - up - h / 2, ANSWER) };
+}
+
+/** The part of a box the title leaves free, for text that sits in the middle. */
+const free = (box, cover) => ({ ...box, y: box.y + cover.over, h: box.h - cover.over - cover.under });
+const UNCOVERED = { over: 0, under: 0 };
 
 function putMuted(ctx, text, box) {
   const t = fit(ctx, text, { w: box.w - 60, h: box.h - 60, max: 57, min: 36, lines: 3, weight: 'italic 500' });
   putLines(ctx, t, box.x + box.w / 2, box.y + box.h / 2, MUTED);
 }
 
-export function drawFriend(ctx, state, i, box, img, crop, lift = 0) {
+export function drawFriend(ctx, state, i, box, img, crop, cover = UNCOVERED, label = state.names) {
   if (!img) {
     fill(ctx, box, '#1f1f27');
-    putLines(ctx, fit(ctx, nameOf(state, i), { w: box.w - 60, h: box.h - 60, max: 72, min: 34, lines: 3 }), box.x + box.w / 2, box.y + box.h / 2, '#fff');
+    const at = free(box, cover);
+    putLines(ctx, fit(ctx, nameOf(state, i), { w: at.w - 60, h: at.h - 60, max: 72, min: 34, lines: 3 }), at.x + at.w / 2, at.y + at.h / 2, '#fff');
     return;
   }
   drawPicture(ctx, img, box, crop, false, TILE, 0.4);
-  if (state.names) drawBar(ctx, state.friends[i].name, box, lift);
+  // Hiding answers doesn't hide names, which have their own switch.
+  if (label) caption(ctx, state.friends[i].name, box, captionStyle(state) === 'boxed' ? 'boxed' : 'outlined', cover.under).draw();
 }
 
-export function drawPictureAnswer(ctx, img, box, { crop, whole, text }, lift = 0) {
-  const below = whole && text.trim() ? barHeight(fitBar(ctx, text, box)) + INSET + lift : 0;
-  drawPicture(ctx, img, box, crop, whole, whole ? PALE : TILE, 0.5, below);
-  drawBar(ctx, text, box, lift);
+export function drawPictureAnswer(ctx, img, box, { crop, whole, text }, style, cover = UNCOVERED) {
+  const words = caption(ctx, style === 'hidden' ? '' : text, box, style, cover.under);
+  drawPicture(ctx, img, box, crop, whole, whole ? PALE : TILE, 0.5, words.height);
+  words.draw();
 }
 
-function drawEmoji(ctx, emoji, text, box, lift) {
+function drawEmoji(ctx, emoji, text, box, style, cover) {
   fill(ctx, box, PALE);
-  const room = box.h - (text ? barHeight(fitBar(ctx, text, box)) + INSET + lift : 0);
+  const words = caption(ctx, style === 'hidden' ? '' : text, box, style, cover.under);
+  const room = box.h - words.height - cover.over;
   let size = Math.min(room * 0.7, 330);
   ctx.font = `${size}px ${EMOJI}`;
   const wide = ctx.measureText(emoji).width;
@@ -166,8 +226,8 @@ function drawEmoji(ctx, emoji, text, box, lift) {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = TILE;
   const m = ctx.measureText(emoji);
-  ctx.fillText(emoji, box.x + box.w / 2, box.y + room / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
-  drawBar(ctx, text, box, lift);
+  ctx.fillText(emoji, box.x + box.w / 2, box.y + cover.over + room / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  words.draw();
 }
 
 /** The friend picked in a vote, or null. Someone no longer in the set doesn't count. */
@@ -177,49 +237,32 @@ export const isBlank = (state, question, answer) => question.vote
   ? votedFor(state, answer) === null
   : !answer.text.trim() && !(answer.kind === 'picture' && answer.img) && !(answer.kind === 'emoji' && answer.emoji);
 
-/** A vote's answer is the picked friend's own photo, framed the way it is on the left, with their name. */
-function drawVote(ctx, state, answer, box, images, editing, lift) {
+/** A vote's answer is the picked friend's own photo, framed the way it is on the left. */
+function drawVote(ctx, state, answer, box, images, editing, cover) {
   const pick = votedFor(state, answer);
   if (pick === null) {
     fill(ctx, box, TILE);
-    if (editing) putMuted(ctx, 'Tap to pick', box);
+    if (editing) putMuted(ctx, 'Tap to pick', free(box, cover));
     return;
   }
   const friend = state.friends[pick], img = friend.img && images.get(friend.img);
-  drawFriend(ctx, { ...state, names: true }, pick, box, img, friend.crop, lift);
+  drawFriend(ctx, state, pick, box, img, friend.crop, cover, captionStyle(state) !== 'hidden');
 }
 
 const NO_ANSWER = /^(nil|none|nothing|n\/a|-+)$/i;
 
-function drawAnswer(ctx, answer, box, images, editing, lift) {
+function drawAnswer(ctx, answer, box, images, editing, style, cover) {
   const text = answer.text.trim();
   const img = answer.kind === 'picture' && answer.img && images.get(answer.img);
-  if (img) return drawPictureAnswer(ctx, img, box, answer, lift);
-  if (answer.kind === 'emoji' && answer.emoji) return drawEmoji(ctx, answer.emoji, text, box, lift);
+  if (img) return drawPictureAnswer(ctx, img, box, answer, style, cover);
+  if (answer.kind === 'emoji' && answer.emoji) return drawEmoji(ctx, answer.emoji, text, box, style, cover);
+  // With no picture the text always shows, even when captions are hidden.
   fill(ctx, box, TILE);
-  if (!text) { if (editing) putMuted(ctx, 'Tap to answer', box); }
-  else if (NO_ANSWER.test(text)) putMuted(ctx, text, box);
-  else putLines(ctx, fit(ctx, text, { w: box.w - 60, h: box.h - 60, max: 57, min: 32, lines: 6 }), box.x + box.w / 2, box.y + box.h / 2, '#fff');
-}
-
-/** White with a black outline and soft shadow, so it reads over any picture. */
-function drawTitle(ctx, t, cx, cy) {
-  setFont(ctx, t.size, t.weight);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  const top = cy - (t.lines.length * t.size * LINE) / 2;
-  const each = paint => t.lines.forEach((l, i) => paint(l, cx, top + t.size * LINE * (i + 0.5) + t.size * 0.34));
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 15;
-  ctx.strokeStyle = '#000';
-  ctx.shadowColor = 'rgba(0,0,0,.9)';
-  ctx.shadowBlur = 30;
-  ctx.shadowOffsetY = 10;
-  each((...a) => ctx.strokeText(...a));
-  ctx.restore();
-  ctx.fillStyle = '#fff';
-  each((...a) => ctx.fillText(...a));
+  const at = free(box, cover), cx = at.x + at.w / 2, cy = at.y + at.h / 2;
+  if (!text) { if (editing) putMuted(ctx, 'Tap to answer', at); }
+  else if (style !== 'boxed') putOutlined(ctx, fit(ctx, text, { w: at.w - 40, h: at.h - 40, max: 51, min: 32, lines: 6, weight: 800, leading: 1.15, even: true }), cx, cy, ANSWER);
+  else if (NO_ANSWER.test(text)) putMuted(ctx, text, at);
+  else putLines(ctx, fit(ctx, text, { w: at.w - 60, h: at.h - 60, max: 57, min: 32, lines: 6 }), cx, cy, '#fff');
 }
 
 export function drawSlide(ctx, state, question, images, editing = false) {
@@ -227,18 +270,20 @@ export function drawSlide(ctx, state, question, images, editing = false) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
   const words = question.title.trim() || (editing ? 'Your question' : '');
-  const t = words && fit(ctx, words, { w: title.w, h: 130, max: 72, min: 54, lines: 2, weight: 800 });
-  const lift = t && t.lines.length > 1 ? 56 : 0;
+  // One size and place on every slide. A long title takes more lines instead of shrinking.
+  const t = words && fit(ctx, words, { w: W * 0.96, h: H, max: 72, min: 72, lines: 3, weight: 800, even: true });
+  const covered = t && t.lines.length > 1 ? t.lines.length * t.size * LINE / 2 - GAP / 2 : 0;
+  const style = captionStyle(state);
   rows.forEach((row, i) => {
     const friend = state.friends[i];
-    // One friend is stacked, so only the photo is above the title.
-    const raise = i === above ? lift : 0;
-    drawFriend(ctx, state, i, row.photo, friend.img && images.get(friend.img), friend.crop, raise);
-    const answerRaise = state.count === 1 ? 0 : raise;
-    if (question.vote) drawVote(ctx, state, question.answers[i], row.answer, images, editing, answerRaise);
-    else drawAnswer(ctx, question.answers[i], row.answer, images, editing, answerRaise);
+    const cover = { over: i === above + 1 ? covered : 0, under: i === above ? covered : 0 };
+    drawFriend(ctx, state, i, row.photo, friend.img && images.get(friend.img), friend.crop, cover);
+    // One friend is stacked: the photo is above the title and the answer below it.
+    const mine = state.count === 1 ? { over: covered, under: 0 } : cover;
+    if (question.vote) drawVote(ctx, state, question.answers[i], row.answer, images, editing, mine);
+    else drawAnswer(ctx, question.answers[i], row.answer, images, editing, style, mine);
   });
-  if (t) drawTitle(ctx, t, W / 2, title.y + title.h / 2);
+  if (t) putOutlined(ctx, t, W / 2, title.y + title.h / 2, TITLE);
 }
 
 /** Which box is at a point on the slide, for tapping the preview. */
