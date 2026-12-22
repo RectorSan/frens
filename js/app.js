@@ -1,4 +1,4 @@
-import { W, H, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank, captionStyle, setLight } from './slide.js';
+import { W, slideHeight, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank, captionStyle, setLight } from './slide.js';
 import { GROUPS } from './questions.js';
 import * as store from './store.js';
 import { searchPictures, getPicture, loaded } from './search.js';
@@ -150,6 +150,7 @@ function draw() {
     drawQueued = false;
     const n = state.questions.length, q = state.questions[current] || NO_QUESTION;
     drawSlide(ctx, state, q, images, true);
+    document.documentElement.style.setProperty('--ratio', slideHeight(state.count) / W); // sizes the preview and Save pictures
     $('counter').textContent = n ? `${current + 1} of ${n}` : 'No questions';
     $('prev').disabled = $('next').disabled = n < 2;
     $('preview').setAttribute('aria-label', n ? `Slide ${current + 1}: ${q.title || 'no question yet'}` : 'Example slide, no question chosen yet');
@@ -180,7 +181,7 @@ $('preview').addEventListener('pointerup', e => {
   if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) return go(current + (dx < 0 ? 1 : -1));
   if (Math.hypot(dx, dy) > 12) return;
   const r = $('preview').getBoundingClientRect();
-  const target = hit(state.count, (e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H);
+  const target = hit(state.count, (e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * slideHeight(state.count));
   if (target?.type === 'friend') editFriend(target.i);
   else if (target && !state.questions.length) chooseQuestions();
   else if (target?.type === 'answer') editAnswer(target.i);
@@ -223,7 +224,7 @@ function friendsPanel() {
           changed();
           renderPanel();
           document.querySelector(`input[name=count][value="${n}"]`).focus();
-          if (state.friends.slice(0, n).some(f => f.img)) toast('The boxes changed shape. Tap a photo to check its framing.');
+          if (state.friends.slice(0, n).some(f => f.img)) toast('The slide changed size. Tap a photo to check its framing.');
         } }),
         h('span', {}, String(n))))),
     h('ul', { className: 'friends' }, state.friends.slice(0, state.count).map((f, i) => {
@@ -769,7 +770,7 @@ function savePanel() {
 
   (async () => {
     const c = document.createElement('canvas');
-    c.width = W; c.height = H;
+    c.width = W; c.height = slideHeight(state.count);
     const g = c.getContext('2d', { willReadFrequently: true });
     for (let i = 0; i < qs.length; i++) {
       if (run !== exportRun) return;
@@ -779,7 +780,7 @@ function savePanel() {
       files.push(file);
       const url = URL.createObjectURL(file);
       exportUrls.push(url);
-      cards[i].firstChild.append(h('img', { src: url, alt: '', width: W, height: H }));
+      cards[i].firstChild.append(h('img', { src: url, alt: '', width: W, height: slideHeight(state.count) }));
       cards[i].lastChild.disabled = false;
       status.textContent = `Drawing your slides… ${i + 1} of ${qs.length}`;
       await breathe();

@@ -1,6 +1,8 @@
 // Draws a slide. The preview and the exported PNG both come from drawSlide(),
 // so what people see is exactly what they save.
-export const W = 1080, H = 1920;
+export const W = 1080;
+/** Slides grow with the group, so boxes stay a good shape for faces instead of stretching or squeezing. */
+export const slideHeight = n => [1350, 1500, 1710, 1920, 2160][n - 1];
 export const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 const LINE = 1.08; // line height
@@ -25,7 +27,7 @@ export const nameOf = (state, i) => state.friends[i].name.trim() || `Friend ${i 
 export function layout(n) {
   const full = W - SIDE * 2, half = (full - GAP) / 2;
   const lines = n === 1 ? 2 : n; // one friend is stacked, as two tall slivers would look wrong
-  const h = (H - PAD * 2 - GAP * (lines - 1)) / lines;
+  const h = (slideHeight(n) - PAD * 2 - GAP * (lines - 1)) / lines;
   const top = i => PAD + i * (h + GAP);
   const rows = n === 1
     ? [{ photo: { x: SIDE, y: top(0), w: full, h }, answer: { x: SIDE, y: top(1), w: full, h } }]
@@ -279,7 +281,8 @@ function drawAnswer(ctx, answer, box, images, editing, style, cover) {
 }
 
 export function drawSlide(ctx, state, question, images, editing = false) {
-  const { rows, above, title } = layout(state.count);
+  const { rows, above, title } = layout(state.count), H = slideHeight(state.count);
+  if (ctx.canvas.height !== H) ctx.canvas.height = H;
   ctx.fillStyle = look.back;
   ctx.fillRect(0, 0, W, H);
   const words = question.title.trim() || (editing ? 'Your question' : '');
