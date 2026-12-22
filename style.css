@@ -18,7 +18,8 @@ button { border: 0; border-radius: 10px; min-height: 44px; padding: 8px 16px; fo
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 ul, ol { list-style: none; padding: 0; }
-h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+h1 img { width: 1.35em; height: 1.35em; flex: none; }
+h1 { display: flex; align-items: center; gap: 8px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
 h2 { font-size: 21px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 
 .main { background: var(--button); color: #fff; min-height: 52px; }

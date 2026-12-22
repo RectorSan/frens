@@ -4,17 +4,29 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- The page may contact only Wikipedia and Wikimedia Commons, for picture search. The browser blocks everything else. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src https://en.wikipedia.org https://commons.wikimedia.org; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src https://en.wikipedia.org https://commons.wikimedia.org; manifest-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Frens: make the friends trend with your own friends</title>
   <meta name="description" content="Add 1 to 5 friends, fill in everyone's answers and save the slides as pictures. Free, no sign-up, and your photos stay on your device.">
   <meta name="theme-color" content="#0f0f13">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Frens">
+  <meta property="og:title" content="Frens: make the friends trend with your own friends">
+  <meta property="og:description" content="Add 1 to 5 friends, pick your questions and save the slides. Free, no sign-up.">
+  <meta property="og:url" content="https://frens.rectorsan.com/">
+  <meta property="og:image" content="https://frens.rectorsan.com/icons/share.png">
+  <meta property="og:image:width" content="600">
+  <meta property="og:image:height" content="600">
+  <meta property="og:image:alt" content="Frens logo: a slide with three smiling friends and their answers">
+  <meta name="twitter:card" content="summary">
   <link rel="stylesheet" href="style.css">
   <script src="js/theme.js"></script>
 </head>
 <body>
   <header class="top" inert>
-    <h1>Frens</h1>
+    <h1><img src="icon.svg" alt="" width="36" height="36">Frens</h1>
     <p>Your photos stay on this device.</p>
     <div class="top-buttons">
       <button type="button" class="plain" id="theme">Light</button>
