@@ -6,14 +6,14 @@ export const slideHeight = n => [1350, 1500, 1710, 1920, 1920][n - 1];
 export const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 const LINE = 1.08; // line height
-const SIDE = 30, PAD = 30, GAP = 18, INSET = 12;
+const SIDE = 0, PAD = 0, GAP = 0, INSET = 12; // boxes meet each other and the edges
 // Sits just under the question: TikTok covers the top and bottom of a slide with its own buttons and text.
 const CREDIT = { size: 30, lines: ['made with frens.rectorsan.com'], weight: 700, leading: LINE }, CREDIT_ROOM = 38;
 
 // Slides match the page: black in dark mode, white in light mode.
-const DARK = { back: '#000', tile: '#16161d', name: '#1f1f27', pale: '#d8dce6', ink: '#fff', muted: '#8a8a9a',
+const DARK = { back: '#000', tile: '#16161d', line: '#2b2b36', name: '#1f1f27', pale: '#d8dce6', ink: '#fff', muted: '#8a8a9a',
   words: '#fff', edge: '#000', glow: 'rgba(0,0,0,.9)', bar: 'rgba(0,0,0,.65)' };
-const LIGHT = { back: '#fff', tile: '#ececf2', name: '#dfe1ea', pale: '#e3e7f1', ink: '#17171d', muted: '#66667a',
+const LIGHT = { back: '#fff', tile: '#fff', line: '#dcdce5', name: '#eceef4', pale: '#e3e7f1', ink: '#17171d', muted: '#66667a',
   words: '#17171d', edge: '#fff', glow: 'rgba(255,255,255,.9)', bar: 'rgba(255,255,255,.86)' };
 let look = DARK;
 export const setLight = light => { look = light ? LIGHT : DARK; };
@@ -43,19 +43,42 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 /**
  * The part of a w×h picture to show in a box of the given shape (width / height).
  * `crop` is what the person framed, as fractions. If the box has changed shape since
- * (they added a friend, say) the framed area is widened rather than cut, so a face
- * they framed stays in as far as the picture allows. The result always has the
- * box's exact shape, so nothing is ever stretched.
+ * (they added a friend, say) the framed area is widened rather than cut, as far as the
+ * picture allows. `face` is where the face is, if one was found: it always stays in.
+ * With `clear` set and no crop, the picture is also centred on the face, and closer if it's small and certain.
+ * `clear` is how much of the box's top, as a fraction, the head should stay out of if it can.
+ * The result always has the box's exact shape, so nothing is ever stretched.
  */
-export function cropRect(w, h, crop, shape, middleY = 0.5) {
-  let cw, cx = 0.5, cy = middleY;
+export function cropRect(w, h, crop, shape, middleY = 0.5, face = null, clear = null) {
+  const widest = Math.min(w, h * shape);
+  let cw = widest, cx = 0.5, cy = middleY;
   if (crop) {
     ({ cx, cy } = crop);
-    cw = Math.max(crop.w * w, crop.h * h * shape);
-  } else cw = Infinity;
-  cw = Math.min(cw, w, h * shape);
+    cw = Math.min(widest, Math.max(crop.w * w, crop.h * h * shape));
+  } else if (face && clear !== null) {
+    if (face.sure) cw = Math.min(widest, face.w * w * 4.2); // zooming in on a mistake would be worse than not zooming
+    cx = face.cx;
+    const tall = cw / shape, sit = Math.max(0.44, clear + 0.85 * face.h * h / tall); // where in the box the face goes
+    cy = face.cy + (0.5 - sit) * tall / h;
+  }
   const ch = cw / shape;
-  return { x: clamp(cx * w - cw / 2, 0, w - cw), y: clamp(cy * h - ch / 2, 0, h - ch), w: cw, h: ch };
+  let x = clamp(cx * w - cw / 2, 0, w - cw), y = clamp(cy * h - ch / 2, 0, h - ch);
+  if (face) {
+    // The whole head, hair and chin included.
+    let left = (face.cx - face.w * 0.55) * w, right = (face.cx + face.w * 0.55) * w;
+    let top = (face.cy - face.h * 0.85) * h, bottom = (face.cy + face.h * 0.65) * h;
+    if (crop) { // only what the person kept in: their own framing wins
+      left = Math.max(left, (crop.cx - crop.w / 2) * w); right = Math.min(right, (crop.cx + crop.w / 2) * w);
+      top = Math.max(top, (crop.cy - crop.h / 2) * h); bottom = Math.min(bottom, (crop.cy + crop.h / 2) * h);
+    }
+    const hold = (at, size, from, to, end) => from >= to ? at
+      : clamp(to - from > size ? (from + to - size) / 2 : clamp(at, to - size, from), 0, end - size);
+    // A close-up too tall for the box loses hair before chin.
+    if (bottom - top > ch) top = Math.max(top, Math.min(bottom - ch, (face.cy - face.h * 0.45) * h));
+    x = hold(x, cw, left, right, w);
+    y = hold(y, ch, top, bottom, h);
+  }
+  return { x, y, w: cw, h: ch };
 }
 
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
@@ -125,7 +148,7 @@ function putLines(ctx, { size, lines, weight }, cx, cy, color) {
 }
 
 /** `below` is space to leave free under a whole picture, for its caption. */
-export function drawPicture(ctx, img, box, crop, whole, backdrop, middleY, below = 0) {
+export function drawPicture(ctx, img, box, crop, whole, backdrop, middleY, below = 0, face = null, clear = null) {
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   ctx.fillStyle = backdrop;
   ctx.fillRect(box.x, box.y, box.w, box.h);
@@ -135,13 +158,17 @@ export function drawPicture(ctx, img, box, crop, whole, backdrop, middleY, below
     ctx.drawImage(img, box.x + (box.w - iw * k) / 2, box.y + (room - ih * k) / 2, iw * k, ih * k);
     return;
   }
-  const r = cropRect(iw, ih, crop, box.w / box.h, middleY);
+  const r = cropRect(iw, ih, crop, box.w / box.h, middleY, face, clear);
   ctx.drawImage(img, r.x, r.y, r.w, r.h, box.x, box.y, box.w, box.h);
 }
 
 function fill(ctx, box, color) {
   ctx.fillStyle = color;
   ctx.fillRect(box.x, box.y, box.w, box.h);
+  // Boxes without a picture get a thin line, or neighbours would run together.
+  ctx.fillStyle = look.line;
+  ctx.fillRect(box.x, box.y + box.h - 2, box.w, 2);
+  ctx.fillRect(box.x + box.w - 2, box.y, 2, box.h);
 }
 
 /** White with a black outline (the reverse in light mode) and a soft glow, so it reads over any picture. */
@@ -206,26 +233,29 @@ const free = (box, cover) => {
 };
 const UNCOVERED = { over: 0, under: 0 };
 
+/** On a full-screen slide TikTok's tabs cover the top 150 or so, so the first row's faces sit lower. */
+export const topCover = (n, i) => i === 0 && slideHeight(n) === 1920 ? 150 / layout(n).rows[0].photo.h : 0;
+
 function putMuted(ctx, text, box) {
   const t = fit(ctx, text, { w: box.w - 60, h: box.h - 60, max: 57, min: 36, lines: 3, weight: 'italic 500' });
   putLines(ctx, t, box.x + box.w / 2, box.y + box.h / 2, look.muted);
 }
 
-export function drawFriend(ctx, state, i, box, img, crop, cover = UNCOVERED, label = state.names) {
+export function drawFriend(ctx, state, i, box, img, { crop, face }, cover = UNCOVERED, label = state.names) {
   if (!img) {
     fill(ctx, box, look.name);
     const at = free(box, cover);
     putLines(ctx, fit(ctx, nameOf(state, i), { w: at.w - 60, h: at.h - 60, max: 72, min: 34, lines: 3 }), at.x + at.w / 2, at.y + at.h / 2, look.ink);
     return;
   }
-  drawPicture(ctx, img, box, crop, false, look.tile, 0.4);
+  drawPicture(ctx, img, box, crop, false, look.tile, 0.4, 0, face, cover.clear || 0);
   // Hiding answers doesn't hide names, which have their own switch.
   if (label) caption(ctx, state.friends[i].name, box, captionStyle(state) === 'boxed' ? 'boxed' : 'outlined', cover.under).draw();
 }
 
-export function drawPictureAnswer(ctx, img, box, { crop, whole, text }, style, cover = UNCOVERED) {
+export function drawPictureAnswer(ctx, img, box, { crop, whole, text, face }, style, cover = UNCOVERED) {
   const words = caption(ctx, style === 'hidden' ? '' : text, box, style, cover.under);
-  drawPicture(ctx, img, box, crop, whole, whole ? look.pale : look.tile, 0.5, words.height);
+  drawPicture(ctx, img, box, crop, whole, whole ? look.pale : look.tile, 0.5, words.height, face);
   words.draw();
 }
 
@@ -261,7 +291,7 @@ function drawVote(ctx, state, answer, box, images, editing, cover) {
     return;
   }
   const friend = state.friends[pick], img = friend.img && images.get(friend.img);
-  drawFriend(ctx, state, pick, box, img, friend.crop, cover, captionStyle(state) !== 'hidden');
+  drawFriend(ctx, state, pick, box, img, friend, cover, captionStyle(state) !== 'hidden');
 }
 
 const NO_ANSWER = /^(nil|none|nothing|n\/a|-+)$/i;
@@ -293,8 +323,8 @@ export function drawSlide(ctx, state, question, images, editing = false) {
   const style = captionStyle(state);
   rows.forEach((row, i) => {
     const friend = state.friends[i];
-    const cover = { over: i === above + 1 ? below : 0, under: i === above ? covered : 0 };
-    drawFriend(ctx, state, i, row.photo, friend.img && images.get(friend.img), friend.crop, cover);
+    const cover = { over: i === above + 1 ? below : 0, under: i === above ? covered : 0, clear: topCover(state.count, i) };
+    drawFriend(ctx, state, i, row.photo, friend.img && images.get(friend.img), friend, cover);
     // One friend is stacked: the photo is above the title and the answer below it.
     const mine = state.count === 1 ? { over: below, under: 0 } : cover;
     if (question.vote) drawVote(ctx, state, question.answers[i], row.answer, images, editing, mine);

@@ -1,5 +1,6 @@
-import { W, slideHeight, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank, captionStyle, setLight } from './slide.js';
+import { W, slideHeight, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank, captionStyle, setLight, topCover } from './slide.js';
 import { GROUPS } from './questions.js';
+import { findFace } from './faces.js';
 import * as store from './store.js';
 import { searchPictures, getPicture, loaded } from './search.js';
 import { zipSync } from '../vendor/fflate.js';
@@ -208,9 +209,9 @@ function renderPanel() {
 }
 
 /** A small picture of what's in a box, for the lists. */
-function thumb(img, crop, middleY, whole) {
+function thumb(img, { crop, face, whole }, friend) {
   const c = h('canvas', { width: 96, height: 96, className: 'thumb' });
-  drawPicture(c.getContext('2d'), img, { x: 0, y: 0, w: 96, h: 96 }, crop, whole, '#d8dce6', middleY);
+  drawPicture(c.getContext('2d'), img, { x: 0, y: 0, w: 96, h: 96 }, crop, whole, '#d8dce6', friend ? 0.4 : 0.5, 0, face, friend ? 0 : null);
   return c;
 }
 
@@ -231,7 +232,7 @@ function friendsPanel() {
       const img = f.img && images.get(f.img);
       return h('li', {},
         h('button', { type: 'button', className: 'face', 'aria-label': `${img ? 'Change' : 'Add'} photo for ${nameOf(state, i)}`, onclick: () => editFriend(i) },
-          img ? thumb(img, f.crop, 0.4) : h('span', {}, 'Add photo')),
+          img ? thumb(img, f, true) : h('span', {}, 'Add photo')),
         h('input', { type: 'text', value: f.name, maxLength: 24, placeholder: `Friend ${i + 1}`, autocomplete: 'off',
           'aria-label': `Name of friend ${i + 1}`, oninput: e => { f.name = e.target.value; changed(); } }),
         i > 0 && h('button', { type: 'button', className: 'round', 'aria-label': `Move ${nameOf(state, i)} up`, onclick: () => swapFriends(i, i - 1) }, '↑'));
@@ -302,7 +303,7 @@ function slidesPanel() {
             next ? next.focus() : e.target.blur();
           } }),
         h('button', { type: 'button', className: 'tile', 'aria-label': `Picture or emoji for ${nameOf(state, i)}`, onclick: () => editAnswer(i) },
-          img ? thumb(img, a.crop, 0.5, a.whole) : emoji ? h('span', { className: graphemes(a.emoji).length > 1 ? 'emoji many' : 'emoji' }, a.emoji) : h('span', { className: 'plus' }, '+')));
+          img ? thumb(img, a) : emoji ? h('span', { className: graphemes(a.emoji).length > 1 ? 'emoji many' : 'emoji' }, a.emoji) : h('span', { className: 'plus' }, '+')));
     })),
     current < state.questions.length - 1
       ? h('button', { type: 'button', className: 'main', onclick: () => go(current + 1) }, 'Next question')
@@ -333,7 +334,7 @@ function votes(q) {
         a.vote = a.vote === n ? null : n;
         faces.forEach((b, k) => b.setAttribute('aria-pressed', String(a.vote === k)));
         changed();
-      } }, h('span', { className: 'pic' }, img ? thumb(img, f.crop, 0.4) : graphemes(f.name.trim())[0]?.toUpperCase() || String(n + 1)),
+      } }, h('span', { className: 'pic' }, img ? thumb(img, f, true) : graphemes(f.name.trim())[0]?.toUpperCase() || String(n + 1)),
       h('span', { className: 'who' }, nameOf(state, n)));
     });
     return h('li', { role: 'group', 'aria-label': `${nameOf(state, i)}'s pick` }, h('p', {}, h('b', {}, nameOf(state, i)), ' picks'), h('div', {}, faces));
@@ -458,7 +459,7 @@ let draft = null;
 
 function editFriend(i) {
   const f = state.friends[i];
-  draft = { type: 'friend', i, kind: 'picture', img: f.img, crop: f.crop, source: f.img && images.get(f.img) };
+  draft = { type: 'friend', i, kind: 'picture', img: f.img, crop: f.crop, face: f.face, source: f.img && images.get(f.img) };
   // With no photo yet, go straight to the picker rather than showing an empty box first.
   if (draft.source) openEditor(); else choosePicture();
 }
@@ -479,12 +480,15 @@ function choosePicture() {
   const mine = draft;
   pickPicture(async file => {
     if (draft !== mine) return;
+    toast('Getting your picture ready…');
     try {
       mine.source = await readPicture(file, mine.type === 'friend' ? 1600 : 1280);
+      mine.face = await findFace(mine.source);
     } catch (e) {
       console.error(e);
       return toast("That picture couldn't be opened. Try a JPG or PNG.");
     }
+    hideToast();
     if (draft !== mine) return;
     usePicture(mine, null);
   });
@@ -522,6 +526,8 @@ async function takeResult(d, result) {
     const { img, credit } = await getPicture(result);
     if (draft !== d || d.run !== run) return;
     d.source = toCanvas(img, img.naturalWidth, img.naturalHeight);
+    d.face = await findFace(d.source);
+    if (draft !== d || d.run !== run) return;
     if (!d.text.trim()) d.text = d.query.trim();
     usePicture(d, credit);
   } catch (e) {
@@ -598,7 +604,7 @@ const MAX_ZOOM = 6;
 
 function viewOf(d) {
   const { w, h: ih } = sizeOf(d.source), shape = boxShape(d);
-  const r = cropRect(w, ih, d.crop, shape, d.type === 'friend' ? 0.4 : 0.5);
+  const r = cropRect(w, ih, d.crop, shape, d.type === 'friend' ? 0.4 : 0.5, d.face, d.type === 'friend' ? topCover(state.count, d.i) : null);
   return { r, w, h: ih, shape, widest: Math.min(w, ih * shape) };
 }
 function setView(d, cx, cy, cw) {
@@ -627,7 +633,7 @@ function paintCrop() {
   g.setTransform(c.width / real.w, 0, 0, c.height / real.h, 0, 0);
   // The name or caption is shown too, so nobody frames a face underneath it.
   if (friend) {
-    drawFriend(g, state, draft.i, box, draft.source, draft.crop);
+    drawFriend(g, state, draft.i, box, draft.source, draft, { over: 0, under: 0, clear: topCover(state.count, draft.i) });
   } else drawPictureAnswer(g, draft.source, box, draft, captionStyle(state));
   const v = viewOf(draft);
   $('zoom').value = Math.log(v.widest / v.r.w) / Math.log(MAX_ZOOM);
@@ -670,16 +676,19 @@ function pictureParts(d, friend) {
     pan(d, ...step);
   });
 
-  const turn = () => {
+  const turn = async () => {
     const { w, h: ih } = sizeOf(d.source), src = d.source;
     d.source = toCanvas(null, ih, w, (g, k) => { g.translate(k.width, 0); g.rotate(Math.PI / 2); g.drawImage(src, 0, 0); });
-    Object.assign(d, { crop: null, dirty: true });
+    Object.assign(d, { crop: null, dirty: true, face: null });
     paintCrop();
+    const turned = d.source, face = await findFace(turned);
+    if (d.source === turned) { d.face = face; if (draft === d) paintCrop(); }
   };
   const flip = () => {
     const { w, h: ih } = sizeOf(d.source), src = d.source;
     d.source = toCanvas(null, w, ih, (g, k) => { g.translate(k.width, 0); g.scale(-1, 1); g.drawImage(src, 0, 0); });
     if (d.crop) d.crop = { ...d.crop, cx: 1 - d.crop.cx };
+    if (d.face) d.face = { ...d.face, cx: 1 - d.face.cx };
     d.dirty = true;
     paintCrop();
   };
@@ -706,6 +715,7 @@ function saveDraft() {
   if (d.dirty && d.source) d.img = keepPicture(d.source);
   target.img = d.img;
   target.crop = d.crop;
+  target.face = d.face;
   if (d.type === 'answer') {
     // An empty picture or emoji choice is really just a text answer.
     const kind = (d.kind === 'picture' && !d.img) || (d.kind === 'emoji' && !d.emoji) ? 'text' : d.kind;
@@ -866,4 +876,12 @@ $('confirm-yes').onclick = async () => {
   show('friends');
   // Nothing can be edited until saved work is back, or the edit would be overwritten.
   document.querySelectorAll('[inert]').forEach(el => { el.inert = false; });
+  // Photos saved before faces were looked for.
+  const pictures = [...state.friends, ...state.questions.flatMap(q => q.answers)].filter(x => x.img && x.face === undefined && images.get(x.img));
+  for (const x of pictures) {
+    const id = x.img, face = await findFace(images.get(id));
+    if (x.img === id && x.face === undefined) x.face = face;
+    await breathe();
+  }
+  if (pictures.length) { changed(); if (tab !== 'slides') renderPanel(); }
 })();
