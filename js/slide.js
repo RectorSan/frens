@@ -1,8 +1,8 @@
 // Draws a slide. The preview and the exported PNG both come from drawSlide(),
 // so what people see is exactly what they save.
 export const W = 1080;
-/** Slides grow with the group, so boxes stay a good shape for faces instead of stretching or squeezing. */
-export const slideHeight = n => [1350, 1500, 1710, 1920, 2160][n - 1];
+/** Slides grow with the group, up to TikTok's full screen (1080 x 1920) and never past it. */
+export const slideHeight = n => [1350, 1500, 1710, 1920, 1920][n - 1];
 export const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 const LINE = 1.08; // line height
