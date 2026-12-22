@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- The page may contact only Wikipedia and Wikimedia Commons, for picture search. The browser blocks everything else. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src https://en.wikipedia.org https://commons.wikimedia.org; form-action 'none'; base-uri 'none'">
+  <title>Frens: make the friends trend with your own friends</title>
+  <meta name="description" content="Add 1 to 5 friends, fill in everyone's answers and save the slides as pictures. Free, no sign-up, and your photos stay on your device.">
+  <meta name="theme-color" content="#0f0f13">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <header class="top" inert>
+    <h1>Frens</h1>
+    <p>Your photos stay on this device.</p>
+    <div class="top-buttons">
+      <button type="button" class="plain" id="theme">Light</button>
+      <button type="button" class="plain" id="clear-all">Clear all</button>
+    </div>
+  </header>
+
+  <p class="notice" id="notice" role="alert" hidden></p>
+
+  <main id="main" data-tab="friends" inert>
+    <section class="stage" id="stage" aria-label="Slide preview">
+      <canvas id="preview" width="1080" height="1920" role="img"></canvas>
+      <div class="pager">
+        <button type="button" class="round" id="prev" aria-label="Previous slide">←</button>
+        <span id="counter" aria-live="polite"></span>
+        <button type="button" class="round" id="next" aria-label="Next slide">→</button>
+      </div>
+    </section>
+
+    <section class="work">
+      <nav class="tabs" aria-label="Steps">
+        <button type="button" data-tab="friends">Friends</button>
+        <button type="button" data-tab="slides">Answers</button>
+        <button type="button" data-tab="save">Save</button>
+      </nav>
+      <div id="panel"></div>
+    </section>
+  </main>
+
+  <dialog id="editor" aria-labelledby="editor-title"></dialog>
+  <dialog id="bank" aria-labelledby="bank-title"></dialog>
+  <dialog id="confirm" class="small" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Clear everything?</h2>
+    <p>This deletes every photo, name and answer saved in this browser. It can't be undone.</p>
+    <div class="ends">
+      <button type="button" class="quiet" id="confirm-no">Keep my slides</button>
+      <button type="button" class="danger" id="confirm-yes">Clear everything</button>
+    </div>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <input type="file" id="file" accept="image/*" hidden>
+  <noscript><p class="notice">Frens needs JavaScript to draw your pictures.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
