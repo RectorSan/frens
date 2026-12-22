@@ -4,7 +4,14 @@ export const W = 1080, H = 1920;
 export const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 const SIDE = 30, PAD = 30, GAP = 18, INSET = 12;
-const TILE = '#16161d', PALE = '#d8dce6', MUTED = '#8a8a9a';
+
+// Slides match the page: black in dark mode, white in light mode.
+const DARK = { back: '#000', tile: '#16161d', name: '#1f1f27', pale: '#d8dce6', ink: '#fff', muted: '#8a8a9a',
+  words: '#fff', edge: '#000', glow: 'rgba(0,0,0,.9)', bar: 'rgba(0,0,0,.65)' };
+const LIGHT = { back: '#fff', tile: '#ececf2', name: '#dfe1ea', pale: '#e3e7f1', ink: '#17171d', muted: '#66667a',
+  words: '#17171d', edge: '#fff', glow: 'rgba(255,255,255,.9)', bar: 'rgba(255,255,255,.86)' };
+let look = DARK;
+export const setLight = light => { look = light ? LIGHT : DARK; };
 
 export const nameOf = (state, i) => state.friends[i].name.trim() || `Friend ${i + 1}`;
 
@@ -133,7 +140,7 @@ function fill(ctx, box, color) {
   ctx.fillRect(box.x, box.y, box.w, box.h);
 }
 
-/** White with a black outline and soft shadow, so it reads over any picture. */
+/** White with a black outline (the reverse in light mode) and a soft glow, so it reads over any picture. */
 function putOutlined(ctx, t, cx, cy, { outline, blur, drop }) {
   setFont(ctx, t.size, t.weight);
   ctx.textAlign = 'center';
@@ -143,13 +150,13 @@ function putOutlined(ctx, t, cx, cy, { outline, blur, drop }) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineWidth = outline;
-  ctx.strokeStyle = '#000';
-  ctx.shadowColor = 'rgba(0,0,0,.9)';
+  ctx.strokeStyle = look.edge;
+  ctx.shadowColor = look.glow;
   ctx.shadowBlur = blur;
   ctx.shadowOffsetY = drop;
   each((...a) => ctx.strokeText(...a));
   ctx.restore();
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = look.words;
   each((...a) => ctx.fillText(...a));
 }
 
@@ -157,7 +164,7 @@ const TITLE = { outline: 15, blur: 30, drop: 10 }, ANSWER = { outline: 12, blur:
 
 /**
  * How answers are written, chosen once for the whole set:
- * outlined (like the title), boxed (on a dark strip), or hidden wherever there is a picture.
+ * outlined (like the title), boxed (on a strip), or hidden wherever there is a picture.
  * Sets saved before this could be chosen were boxed, and stay that way.
  */
 export const CAPTIONS = ['outlined', 'boxed', 'hidden'];
@@ -174,11 +181,11 @@ function caption(ctx, text, box, style, under) {
     const t = fit(ctx, text, { w: box.w - 54, h: 130, max: 39, min: 30, lines: 3 });
     const h = t.lines.length * t.size * LINE + 20, up = Math.max(INSET, under + 8);
     return { height: up + h, draw() {
-      ctx.fillStyle = 'rgba(0,0,0,.65)';
+      ctx.fillStyle = look.bar;
       ctx.beginPath();
       ctx.roundRect(box.x + INSET, bottom - up - h, box.w - INSET * 2, h, INSET);
       ctx.fill();
-      putLines(ctx, t, cx, bottom - up - h / 2, '#fff');
+      putLines(ctx, t, cx, bottom - up - h / 2, look.ink);
     } };
   }
   const up = Math.max(42, under + 14);
@@ -193,29 +200,29 @@ const UNCOVERED = { over: 0, under: 0 };
 
 function putMuted(ctx, text, box) {
   const t = fit(ctx, text, { w: box.w - 60, h: box.h - 60, max: 57, min: 36, lines: 3, weight: 'italic 500' });
-  putLines(ctx, t, box.x + box.w / 2, box.y + box.h / 2, MUTED);
+  putLines(ctx, t, box.x + box.w / 2, box.y + box.h / 2, look.muted);
 }
 
 export function drawFriend(ctx, state, i, box, img, crop, cover = UNCOVERED, label = state.names) {
   if (!img) {
-    fill(ctx, box, '#1f1f27');
+    fill(ctx, box, look.name);
     const at = free(box, cover);
-    putLines(ctx, fit(ctx, nameOf(state, i), { w: at.w - 60, h: at.h - 60, max: 72, min: 34, lines: 3 }), at.x + at.w / 2, at.y + at.h / 2, '#fff');
+    putLines(ctx, fit(ctx, nameOf(state, i), { w: at.w - 60, h: at.h - 60, max: 72, min: 34, lines: 3 }), at.x + at.w / 2, at.y + at.h / 2, look.ink);
     return;
   }
-  drawPicture(ctx, img, box, crop, false, TILE, 0.4);
+  drawPicture(ctx, img, box, crop, false, look.tile, 0.4);
   // Hiding answers doesn't hide names, which have their own switch.
   if (label) caption(ctx, state.friends[i].name, box, captionStyle(state) === 'boxed' ? 'boxed' : 'outlined', cover.under).draw();
 }
 
 export function drawPictureAnswer(ctx, img, box, { crop, whole, text }, style, cover = UNCOVERED) {
   const words = caption(ctx, style === 'hidden' ? '' : text, box, style, cover.under);
-  drawPicture(ctx, img, box, crop, whole, whole ? PALE : TILE, 0.5, words.height);
+  drawPicture(ctx, img, box, crop, whole, whole ? look.pale : look.tile, 0.5, words.height);
   words.draw();
 }
 
 function drawEmoji(ctx, emoji, text, box, style, cover) {
-  fill(ctx, box, PALE);
+  fill(ctx, box, look.pale);
   const words = caption(ctx, style === 'hidden' ? '' : text, box, style, cover.under);
   const room = box.h - words.height - cover.over;
   let size = Math.min(room * 0.7, 330);
@@ -224,7 +231,7 @@ function drawEmoji(ctx, emoji, text, box, style, cover) {
   if (wide > box.w * 0.84) { size *= box.w * 0.84 / wide; ctx.font = `${size}px ${EMOJI}`; }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = TILE;
+  ctx.fillStyle = '#17171d'; // only for symbols that aren't drawn in colour
   const m = ctx.measureText(emoji);
   ctx.fillText(emoji, box.x + box.w / 2, box.y + cover.over + room / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
   words.draw();
@@ -241,7 +248,7 @@ export const isBlank = (state, question, answer) => question.vote
 function drawVote(ctx, state, answer, box, images, editing, cover) {
   const pick = votedFor(state, answer);
   if (pick === null) {
-    fill(ctx, box, TILE);
+    fill(ctx, box, look.tile);
     if (editing) putMuted(ctx, 'Tap to pick', free(box, cover));
     return;
   }
@@ -257,17 +264,17 @@ function drawAnswer(ctx, answer, box, images, editing, style, cover) {
   if (img) return drawPictureAnswer(ctx, img, box, answer, style, cover);
   if (answer.kind === 'emoji' && answer.emoji) return drawEmoji(ctx, answer.emoji, text, box, style, cover);
   // With no picture the text always shows, even when captions are hidden.
-  fill(ctx, box, TILE);
+  fill(ctx, box, look.tile);
   const at = free(box, cover), cx = at.x + at.w / 2, cy = at.y + at.h / 2;
   if (!text) { if (editing) putMuted(ctx, 'Tap to answer', at); }
   else if (style !== 'boxed') putOutlined(ctx, fit(ctx, text, { w: at.w - 40, h: at.h - 40, max: 51, min: 32, lines: 6, weight: 800, leading: 1.15, even: true }), cx, cy, ANSWER);
   else if (NO_ANSWER.test(text)) putMuted(ctx, text, at);
-  else putLines(ctx, fit(ctx, text, { w: at.w - 60, h: at.h - 60, max: 57, min: 32, lines: 6 }), cx, cy, '#fff');
+  else putLines(ctx, fit(ctx, text, { w: at.w - 60, h: at.h - 60, max: 57, min: 32, lines: 6 }), cx, cy, look.ink);
 }
 
 export function drawSlide(ctx, state, question, images, editing = false) {
   const { rows, above, title } = layout(state.count);
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = look.back;
   ctx.fillRect(0, 0, W, H);
   const words = question.title.trim() || (editing ? 'Your question' : '');
   // One size and place on every slide. A long title takes more lines instead of shrinking.

@@ -1,4 +1,4 @@
-import { W, H, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank, captionStyle } from './slide.js';
+import { W, H, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank, captionStyle, setLight } from './slide.js';
 import { GROUPS } from './questions.js';
 import * as store from './store.js';
 import { searchPictures, getPicture, loaded } from './search.js';
@@ -811,6 +811,7 @@ function savePanel() {
 const root = document.documentElement;
 function showTheme() {
   const light = root.dataset.theme === 'light';
+  setLight(light);
   $('theme').textContent = light ? 'Dark' : 'Light';
   $('theme').setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
   document.querySelector('meta[name=theme-color]').content = light ? '#f1f1f5' : '#0f0f13';
@@ -819,6 +820,8 @@ $('theme').onclick = () => {
   root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
   try { localStorage.setItem('theme', root.dataset.theme); } catch { /* it just won't be remembered */ }
   showTheme();
+  draw();
+  if (tab === 'save') renderPanel(); // the slides themselves change colour
 };
 showTheme();
 
