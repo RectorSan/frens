@@ -3,7 +3,8 @@
 export const W = 1080, H = 1920;
 export const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-const SIDE = 30, PAD = 30, GAP = 18, INSET = 12;
+const SIDE = 30, PAD = 30, FOOT = 54, GAP = 18, INSET = 12;
+const ADDRESS = 'frens.rectorsan.com'; // signed in the bottom margin of every slide
 
 // Slides match the page: black in dark mode, white in light mode.
 const DARK = { back: '#000', tile: '#16161d', name: '#1f1f27', pale: '#d8dce6', ink: '#fff', muted: '#8a8a9a',
@@ -22,7 +23,7 @@ export const nameOf = (state, i) => state.friends[i].name.trim() || `Friend ${i 
 export function layout(n) {
   const full = W - SIDE * 2, half = (full - GAP) / 2;
   const lines = n === 1 ? 2 : n; // one friend is stacked, as two tall slivers would look wrong
-  const h = (H - PAD * 2 - GAP * (lines - 1)) / lines;
+  const h = (H - PAD - FOOT - GAP * (lines - 1)) / lines;
   const top = i => PAD + i * (h + GAP);
   const rows = n === 1
     ? [{ photo: { x: SIDE, y: top(0), w: full, h }, answer: { x: SIDE, y: top(1), w: full, h } }]
@@ -291,6 +292,7 @@ export function drawSlide(ctx, state, question, images, editing = false) {
     else drawAnswer(ctx, question.answers[i], row.answer, images, editing, style, mine);
   });
   if (t) putOutlined(ctx, t, W / 2, title.y + title.h / 2, TITLE);
+  putLines(ctx, { size: 28, lines: [ADDRESS], weight: 600 }, W / 2, H - FOOT / 2, look.muted);
 }
 
 /** Which box is at a point on the slide, for tapping the preview. */
