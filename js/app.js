@@ -1,5 +1,5 @@
 import { W, H, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank } from './slide.js';
-import { STARTERS, GROUPS } from './questions.js';
+import { GROUPS } from './questions.js';
 import * as store from './store.js';
 import { searchPictures, getPicture, loaded } from './search.js';
 import { zipSync } from '../vendor/fflate.js';
@@ -32,9 +32,10 @@ const freshState = () => ({
   count: 3,
   names: false,
   friends: Array.from({ length: MAX_FRIENDS }, () => ({ name: '', img: null, crop: null })),
-  questions: STARTERS.map(title => newQuestion(title)),
+  questions: [], // people choose their own
 });
 
+const NO_QUESTION = newQuestion(''); // drawn in the preview until one is chosen
 let state = freshState();
 let current = 0;
 let tab = 'friends';
@@ -146,10 +147,11 @@ function draw() {
   drawQueued = true;
   requestAnimationFrame(() => {
     drawQueued = false;
-    const q = state.questions[current];
+    const n = state.questions.length, q = state.questions[current] || NO_QUESTION;
     drawSlide(ctx, state, q, images, true);
-    $('counter').textContent = `${current + 1} of ${state.questions.length}`;
-    $('preview').setAttribute('aria-label', `Slide ${current + 1}: ${q.title || 'no question yet'}`);
+    $('counter').textContent = n ? `${current + 1} of ${n}` : 'No questions';
+    $('prev').disabled = $('next').disabled = n < 2;
+    $('preview').setAttribute('aria-label', n ? `Slide ${current + 1}: ${q.title || 'no question yet'}` : 'Example slide, no question chosen yet');
   });
 }
 function changed() {
@@ -159,7 +161,7 @@ function changed() {
 
 function go(i, focusTitle) {
   const n = state.questions.length;
-  current = (i + n) % n;
+  current = n ? (i + n) % n : 0;
   if (tab === 'slides') renderPanel();
   draw();
   if (focusTitle) $('question')?.focus();
@@ -179,6 +181,7 @@ $('preview').addEventListener('pointerup', e => {
   const r = $('preview').getBoundingClientRect();
   const target = hit(state.count, (e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H);
   if (target?.type === 'friend') editFriend(target.i);
+  else if (target && !state.questions.length) chooseQuestions();
   else if (target?.type === 'answer') editAnswer(target.i);
   else if (target?.type === 'title') { if (tab !== 'slides') show('slides'); $('question').focus(); $('question').select(); }
 });
@@ -234,7 +237,7 @@ function friendsPanel() {
     h('label', { className: 'check' },
       h('input', { type: 'checkbox', checked: !!state.names, onchange: e => { state.names = e.target.checked; changed(); } }),
       'Show names on the photos'),
-    h('button', { type: 'button', className: 'main', onclick: () => show('slides') }, 'Next: fill in answers'),
+    h('button', { type: 'button', className: 'main', onclick: () => state.questions.length ? show('slides') : chooseQuestions() }, state.questions.length ? 'Next: fill in answers' : 'Next: choose questions'),
   ];
 }
 
@@ -250,7 +253,20 @@ function swapFriends(a, b) {
 }
 
 let toolsOpen = false;
+/** Goes to the Answers tab first, so closing the list lands on the new questions. */
+function chooseQuestions() {
+  if (tab !== 'slides') show('slides');
+  openBank();
+}
+
+const emptyPanel = () => [
+  h('h2', {}, 'No questions yet'),
+  h('p', {}, `Pick from the list or write your own, up to ${MAX_QUESTIONS}. Each question becomes one slide.`),
+  h('button', { type: 'button', className: 'main', onclick: chooseQuestions }, 'Choose questions'),
+];
+
 function slidesPanel() {
+  if (!state.questions.length) return emptyPanel();
   const q = state.questions[current];
   const chips = state.questions.map((x, i) => h('button', { type: 'button', 'aria-current': String(i === current), onclick: () => go(i) }, x.title || 'Untitled'));
   return [
@@ -266,7 +282,7 @@ function slidesPanel() {
     h('div', { id: 'question-tools', className: 'tools', hidden: !toolsOpen },
       h('button', { type: 'button', className: 'quiet', disabled: current === 0, onclick: () => moveQuestion(-1) }, '← Move'),
       h('button', { type: 'button', className: 'quiet', disabled: current === state.questions.length - 1, onclick: () => moveQuestion(1) }, 'Move →'),
-      h('button', { type: 'button', className: 'quiet', disabled: state.questions.length === 1, onclick: removeQuestion }, 'Remove'),
+      h('button', { type: 'button', className: 'quiet', onclick: removeQuestion }, 'Remove'),
       h('label', { className: 'check' },
         h('input', { type: 'checkbox', checked: !!q.vote, onchange: e => { q.vote = e.target.checked; changed(); renderPanel(); } }),
         'Everyone votes for a friend')),
@@ -340,11 +356,10 @@ function toggleQuestion(title, vote, button) {
   } else {
     const q = state.questions[at];
     if (q.answers.some(a => a.text.trim() || a.img || a.emoji || a.vote != null)) return bankStatus(`“${q.title}” has answers. To remove it, close this and tap ⋯.`);
-    if (state.questions.length === 1) return bankStatus('Keep at least one question.');
     state.questions.splice(at, 1);
     if (bankAdded === q) bankAdded = null;
     if (at < current) current--;
-    current = Math.min(current, state.questions.length - 1);
+    current = Math.max(0, Math.min(current, state.questions.length - 1));
     changed();
   }
   button.setAttribute('aria-pressed', String(at < 0));
@@ -383,7 +398,7 @@ function openBank() {
   $('bank').showModal();
   $('bank').scrollTop = 0;
 }
-$('bank').addEventListener('close', () => go(bankAdded ? state.questions.indexOf(bankAdded) : current));
+$('bank').addEventListener('close', () => go(state.questions.includes(bankAdded) ? state.questions.indexOf(bankAdded) : current));
 
 function moveQuestion(by) {
   const [q] = state.questions.splice(current, 1);
@@ -394,7 +409,7 @@ function moveQuestion(by) {
 function removeQuestion() {
   const at = current, [gone] = state.questions.splice(at, 1);
   changed();
-  go(Math.min(at, state.questions.length - 1));
+  go(Math.max(0, Math.min(at, state.questions.length - 1)));
   toast(`Removed “${gone.title || 'Untitled'}”`, 'Undo', () => {
     state.questions.splice(Math.min(at, state.questions.length), 0, gone);
     changed();
@@ -703,6 +718,7 @@ async function share(files) {
 }
 
 function savePanel() {
+  if (!state.questions.length) return emptyPanel();
   const run = ++exportRun;
   exportUrls.forEach(u => URL.revokeObjectURL(u));
   exportUrls = [];
