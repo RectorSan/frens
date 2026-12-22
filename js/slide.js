@@ -3,8 +3,10 @@
 export const W = 1080, H = 1920;
 export const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-const SIDE = 30, PAD = 30, FOOT = 54, GAP = 18, INSET = 12;
-const ADDRESS = 'frens.rectorsan.com'; // signed in the bottom margin of every slide
+const LINE = 1.08; // line height
+const SIDE = 30, PAD = 30, GAP = 18, INSET = 12;
+// Sits just under the question: TikTok covers the top and bottom of a slide with its own buttons and text.
+const CREDIT = { size: 30, lines: ['made with frens.rectorsan.com'], weight: 700, leading: LINE }, CREDIT_ROOM = 38;
 
 // Slides match the page: black in dark mode, white in light mode.
 const DARK = { back: '#000', tile: '#16161d', name: '#1f1f27', pale: '#d8dce6', ink: '#fff', muted: '#8a8a9a',
@@ -23,7 +25,7 @@ export const nameOf = (state, i) => state.friends[i].name.trim() || `Friend ${i 
 export function layout(n) {
   const full = W - SIDE * 2, half = (full - GAP) / 2;
   const lines = n === 1 ? 2 : n; // one friend is stacked, as two tall slivers would look wrong
-  const h = (H - PAD - FOOT - GAP * (lines - 1)) / lines;
+  const h = (H - PAD * 2 - GAP * (lines - 1)) / lines;
   const top = i => PAD + i * (h + GAP);
   const rows = n === 1
     ? [{ photo: { x: SIDE, y: top(0), w: full, h }, answer: { x: SIDE, y: top(1), w: full, h } }]
@@ -78,7 +80,6 @@ function wrap(ctx, text, max, breakWords) {
   return lines;
 }
 
-const LINE = 1.08;
 const setFont = (ctx, size, weight) => { ctx.font = `${weight} ${size}px ${FONT}`; };
 
 /** Narrows the wrap until the lines are about even, without adding a line. */
@@ -161,7 +162,7 @@ function putOutlined(ctx, t, cx, cy, { outline, blur, drop }) {
   each((...a) => ctx.fillText(...a));
 }
 
-const TITLE = { outline: 15, blur: 30, drop: 10 }, ANSWER = { outline: 12, blur: 24, drop: 9 };
+const TITLE = { outline: 15, blur: 30, drop: 10 }, ANSWER = { outline: 12, blur: 24, drop: 9 }, SMALL = { outline: 9, blur: 14, drop: 4 };
 
 /**
  * How answers are written, chosen once for the whole set:
@@ -196,7 +197,11 @@ function caption(ctx, text, box, style, under) {
 }
 
 /** The part of a box the title leaves free, for text that sits in the middle. */
-const free = (box, cover) => ({ ...box, y: box.y + cover.over, h: box.h - cover.over - cover.under });
+const free = (box, cover) => {
+  // A one-line title takes so little that text can stay centred in the box, lined up with the others.
+  const under = cover.under === 0 && cover.over <= 80 ? cover.over : cover.under;
+  return { ...box, y: box.y + cover.over, h: box.h - cover.over - under };
+};
 const UNCOVERED = { over: 0, under: 0 };
 
 function putMuted(ctx, text, box) {
@@ -281,18 +286,20 @@ export function drawSlide(ctx, state, question, images, editing = false) {
   // One size and place on every slide. A long title takes more lines instead of shrinking.
   const t = words && fit(ctx, words, { w: W * 0.96, h: H, max: 72, min: 72, lines: 3, weight: 800, even: true });
   const covered = t && t.lines.length > 1 ? t.lines.length * t.size * LINE / 2 - GAP / 2 : 0;
+  const below = Math.max(covered, 72 * LINE / 2 - GAP / 2) + CREDIT_ROOM;
   const style = captionStyle(state);
   rows.forEach((row, i) => {
     const friend = state.friends[i];
-    const cover = { over: i === above + 1 ? covered : 0, under: i === above ? covered : 0 };
+    const cover = { over: i === above + 1 ? below : 0, under: i === above ? covered : 0 };
     drawFriend(ctx, state, i, row.photo, friend.img && images.get(friend.img), friend.crop, cover);
     // One friend is stacked: the photo is above the title and the answer below it.
-    const mine = state.count === 1 ? { over: covered, under: 0 } : cover;
+    const mine = state.count === 1 ? { over: below, under: 0 } : cover;
     if (question.vote) drawVote(ctx, state, question.answers[i], row.answer, images, editing, mine);
     else drawAnswer(ctx, question.answers[i], row.answer, images, editing, style, mine);
   });
   if (t) putOutlined(ctx, t, W / 2, title.y + title.h / 2, TITLE);
-  putLines(ctx, { size: 28, lines: [ADDRESS], weight: 600 }, W / 2, H - FOOT / 2, look.muted);
+  const titleHalf = (t ? t.lines.length : 1) * 72 * LINE / 2;
+  putOutlined(ctx, CREDIT, W / 2, title.y + title.h / 2 + titleHalf + CREDIT_ROOM / 2 - 4, SMALL);
 }
 
 /** Which box is at a point on the slide, for tapping the preview. */
