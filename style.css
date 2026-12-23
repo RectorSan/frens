@@ -91,6 +91,8 @@ input::placeholder { color: var(--hint); opacity: 1; }
 .tile .plus { font-size: 26px; font-weight: 400; line-height: 1; }
 .tile .emoji { font: 26px/1 var(--emoji); white-space: nowrap; }
 .tile .many { font-size: 15px; }
+.counted { padding: 0 16px; margin: -80px auto 96px; max-width: 560px; text-align: center; font-size: 13px; color: var(--soft); }
+@media (min-width: 860px) { .counted { margin: -20px auto 24px; } }
 .captions p { font-size: 14px; color: var(--soft); margin-bottom: 4px; }
 .votes { display: grid; gap: 14px; }
 .votes p { font-size: 14px; color: var(--soft); margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <!-- The page may contact only Wikipedia and Wikimedia Commons, for picture search. The browser blocks everything else. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src https://en.wikipedia.org https://commons.wikimedia.org; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+  <!-- The page may contact only Wikipedia and Wikimedia Commons, for picture search, and GoatCounter, to count visits. The browser blocks everything else. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://upload.wikimedia.org https://thumb.wikimedia.org https://frens.goatcounter.com; connect-src https://en.wikipedia.org https://commons.wikimedia.org; manifest-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Frens: make the friends trend with your own friends</title>
   <meta name="description" content="Add 1 to 5 friends, fill in everyone's answers and save the slides as pictures. Free, no sign-up, and your photos stay on your device.">
   <meta name="theme-color" content="#0f0f13">
@@ -55,6 +55,7 @@
       <div id="panel"></div>
     </section>
   </main>
+  <p class="counted" id="counted" hidden>Visits and saves are counted, without cookies. Your photos, names and answers are never sent.</p>
 
   <dialog id="editor" aria-labelledby="editor-title"></dialog>
   <dialog id="bank" aria-labelledby="bank-title"></dialog>

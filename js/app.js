@@ -1,5 +1,6 @@
 import { W, slideHeight, nameOf, layout, cropRect, drawPicture, drawFriend, drawPictureAnswer, drawSlide, hit, graphemes, votedFor, isBlank, captionStyle, setLight, topCover } from './slide.js';
 import { GROUPS } from './questions.js';
+import { countVisit, countSave } from './count.js';
 import { findFace } from './faces.js';
 import * as store from './store.js';
 import { searchPictures, getPicture, loaded } from './search.js';
@@ -745,8 +746,11 @@ function download(blob, name) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-async function share(files) {
-  try { await navigator.share({ files }); }
+async function share(files, how) {
+  try {
+    await navigator.share({ files });
+    countSave(how);
+  }
   catch (e) { if (e.name !== 'AbortError') toast("Sharing didn't work here. Try the zip, or press and hold a picture to save it."); }
 }
 
@@ -770,13 +774,18 @@ function savePanel() {
       entries['picture-credits.txt'] = new TextEncoder().encode(`Pictures from Wikimedia Commons\n\n${text}`);
     }
     download(new Blob([zipSync(entries)], { type: 'application/zip' }), 'frens.zip');
+    countSave('zip');
   } }, 'Download all as a zip');
-  const shareAll = h('button', { type: 'button', className: 'main', disabled: true, hidden: true, onclick: () => share(files) }, 'Save all to photos');
+  const shareAll = h('button', { type: 'button', className: 'main', disabled: true, hidden: true, onclick: () => share(files, 'photos') }, 'Save all to photos');
   const cards = qs.map((q, i) => h('li', {},
     h('button', { type: 'button', className: 'shot', 'aria-label': `Edit slide ${i + 1}: ${q.title || 'Untitled'}`, onclick: () => { current = i; show('slides'); } }),
     blanks[i] > 0 && h('span', { className: 'blank' }, `${blanks[i]} blank`),
     h('button', { type: 'button', className: 'quiet', disabled: true, 'aria-label': `Save slide ${i + 1}: ${q.title || 'Untitled'}`,
-      onclick: () => touch && canShare([files[i]]) ? share([files[i]]) : download(files[i], files[i].name) }, 'Save')));
+      onclick: () => {
+        if (touch && canShare([files[i]])) return share([files[i]], 'one-slide');
+        download(files[i], files[i].name);
+        countSave('one-slide');
+      } }, 'Save')));
 
   (async () => {
     const c = document.createElement('canvas');
@@ -876,6 +885,7 @@ $('confirm-yes').onclick = async () => {
   show('friends');
   // Nothing can be edited until saved work is back, or the edit would be overwritten.
   document.querySelectorAll('[inert]').forEach(el => { el.inert = false; });
+  countVisit();
   // Photos saved before faces were looked for.
   const pictures = [...state.friends, ...state.questions.flatMap(q => q.answers)].filter(x => x.img && x.face === undefined && images.get(x.img));
   for (const x of pictures) {
